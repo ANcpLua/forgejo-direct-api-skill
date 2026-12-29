@@ -48,7 +48,8 @@ spares the questions; `write` acts in the name of whoever is signed in.
 It asks git for the credential that git uses for that host. Where there is none, have the person run `git ls-remote`
 once in the clone, with an https remote: git asks, and the credential manager keeps it. A Forgejo access token goes in as
 the password, with the scopes `write:repository`, `write:issue` and `read:user`; with `read:` in all three it can look at
-everything and change nothing. Without a clone, set `FORGEJO_URL` and `FORGEJO_TOKEN` together. Don't ask for a token in
+everything and change nothing. In a job, set a token of your own for the step and not for the whole job, or the runner writes its
+automatic one over it. Without a clone, set `FORGEJO_URL` and `FORGEJO_TOKEN` together. Don't ask for a token in
 the chat: Forgejo even repeats an unknown one in its error message.
 
 The person makes the token on the page `/user/settings/applications` of the server. For a server behind an ssh remote, and

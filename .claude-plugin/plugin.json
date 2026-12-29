@@ -1,7 +1,7 @@
 {
   "name": "forgejo",
   "description": "Forgejo 17 for coding agents: pull requests, reviews, CI logs and the whole REST API with one Python file, and runners and workflows for .NET on Windows.",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "author": { "name": "ANcpLua" },
   "homepage": "https://github.com/ANcpLua/forgejo-direct-api-skill",
   "repository": "https://github.com/ANcpLua/forgejo-direct-api-skill"

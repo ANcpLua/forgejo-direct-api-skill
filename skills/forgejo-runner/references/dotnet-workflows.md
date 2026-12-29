@@ -30,6 +30,7 @@ Items below were verified from Forgejo `17.0.5` source and documentation rather 
 - **Short `uses:` defaults to `data.forgejo.org`:** `uses: actions/checkout@v7` fetches from `[actions].DEFAULT_ACTIONS_URL` (`https://data.forgejo.org`), not GitHub.
 - **`permissions:` and job-level `continue-on-error` have no effect:** Forgejo 16+ prints a warning for `permissions:`; step-level `continue-on-error` works.
 - **Auto-cancel on push:** Without a `concurrency` block, a newer push or pull-request update cancels an older in-flight run of the same workflow on that branch (so `cancelled` after a second push is expected). Use `concurrency: { cancel-in-progress: false }` on release/deploy workflows.
+- **`FORGEJO_TOKEN` in a job-level `env:` is overwritten** with the automatic token (measured on runner 13.3.0, 2026-12-29). Set your own token in the `env:` of the step, or under another name.
 - **Waiting-job timeout:** A job with no matching runner is cancelled after 24 h; a running job times out after 3 h (server defaults, configurable).
 
 ## 1. Pure C# Blazor + ASP.NET Core (.NET 10 / .NET 11)

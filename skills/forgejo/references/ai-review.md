@@ -1,7 +1,8 @@
 # A strict reviewer in CI
 
 `scripts/review.py` reads each pull request, writes on its lines what is wrong, and approves it or asks for changes. It says no
-when in doubt. Tried on 17.0.5 on 2026-12-29 with a stand-in for the model (`tests/live_review.py`) and with Claude Opus 5.6.
+when in doubt. Tried on 17.0.5 on 2026-12-29: with a stand-in for the model (`tests/live_review.py`), with Claude Opus 5.6, and the
+two workflows below as real jobs on runner 13.3.0 under Linux, with the lock.
 
 ## What makes it strict, and what keeps it fair
 
@@ -28,7 +29,7 @@ when in doubt. Tried on 17.0.5 on 2026-12-29 with a stand-in for the model (`tes
 2. **The scripts**: copy `forge.py` and `review.py` to `.forgejo/scripts/`. On the runner `python` and `claude` have to be on the PATH.
 3. **The sign-in of the model** as a secret too, for Claude `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token` makes one) or
    `ANTHROPIC_API_KEY`. Another model: `REVIEW_COMMAND`, a command that reads the prompt from its input and prints the answer. It
-   should have no tools.
+   should have no tools. It runs in an empty folder, so a script in it needs its whole path.
 4. **The workflow**, `.forgejo/workflows/review.yml`:
 
 ```yaml
@@ -41,7 +42,7 @@ jobs:
     runs-on: windows
     env:
       FORGEJO_URL: ${{ forgejo.server_url }}
-      FORGEJO_TOKEN: ${{ secrets.REVIEW_TOKEN }}
+      REVIEW_TOKEN: ${{ secrets.REVIEW_TOKEN }}    # not as FORGEJO_TOKEN: the runner writes its own over that
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
     steps:
       - uses: https://data.forgejo.org/actions/checkout@v7

@@ -34,6 +34,7 @@ import forge  # noqa: E402
 from forge import Refused, tidy  # noqa: E402
 
 CONTEXT = "ai-review"
+NOTHING = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"  # git's empty tree, for the first commit of all
 PICTURES = "png,jpg,jpeg,gif,ico,webp"
 OWN = re.compile(r"^(\.(forgejo|gitea|github)/|REVIEW\.md$)")  # what decides about the review isn't approved by the review
 # Line ends that a compiler knows and an eye doesn't, and marks that turn the direction of the text around.
@@ -300,6 +301,10 @@ def rules_of(server: forge.Forge, ref: str) -> str:
 
 
 def pull(server: forge.Forge, args) -> int:
+    me = server.get("user")
+    if me.get("id", 0) < 0 or me["login"] == "forgejo-actions":
+        raise Refused("Signed in with the automatic token of the job, whose approval counts for nothing. Give the token of the reviewer's account as REVIEW_TOKEN: "
+                      "the runner writes over a FORGEJO_TOKEN that is set for the whole job.")
     asked = server.get(f"REPO/pulls/{args.index}")
     sha, base = asked["head"]["sha"], asked["base"]["ref"]
     if args.head and args.head != sha:
@@ -340,9 +345,11 @@ def push(server: forge.Forge, args) -> int:
     after = forge.full_sha(args.after)
     say(server, after, "pending", "reading")
     try:
-        before = args.before if args.before.strip("0") and forge.git("cat-file", "-t", args.before) == "commit" else f"{after}^"
+        known = args.before.strip("0") and forge.git("cat-file", "-t", args.before) == "commit"
+        before = args.before if known else f"{after}^" if forge.git("rev-parse", "--verify", "--quiet", f"{after}^") else NOTHING
         diff = forge.git("diff", "--text", "--no-color", "--no-ext-diff", "--no-textconv", f"{before}..{after}")  # --text, because .gitattributes can hide a file
-        summary, good, loose = read(diff, f"Commits:\n{forge.git('log', '--format=%s%n%b', f'{before}..{after}')}", rules_of(server, before if before != f'{after}^' else after), args)
+        titles = forge.git("log", "--format=%s%n%b", after if before == NOTHING else f"{before}..{after}")
+        summary, good, loose = read(diff, f"Commits:\n{titles}", rules_of(server, before if known else after), args)
     except Exception as error:
         say(server, after, "error", str(error) if isinstance(error, Refused) else f"review.py broke: {type(error).__name__}")
         raise
@@ -378,6 +385,8 @@ def main(words: list[str] | None = None) -> int:
     server = None
     try:
         args = top.parse_args(words)
+        if os.environ.get("REVIEW_TOKEN"):
+            os.environ["FORGEJO_TOKEN"] = os.environ["REVIEW_TOKEN"]
         server = forge.place(args.repo)
         return pull(server, args) if args.kind == "pull" else push(server, args)
     except Refused as error:

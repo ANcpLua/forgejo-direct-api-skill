@@ -37,6 +37,20 @@ class Asking(unittest.TestCase):
                 review.ask("x", 2)
 
 
+class SigningIn(unittest.TestCase):
+    def test_the_automatic_token_of_a_job_is_refused(self):
+        server = mock.Mock()
+        server.get.return_value = {"id": -2, "login": "forgejo-actions"}
+        with self.assertRaisesRegex(forge.Refused, "REVIEW_TOKEN"):
+            review.pull(server, mock.Mock(index=1))
+        server.ask.assert_not_called()
+
+    def test_the_reviewers_token_wins(self):
+        with mock.patch.dict(os.environ, {"FORGEJO_TOKEN": "automatic", "REVIEW_TOKEN": "reviewer", "FORGEJO_URL": "http://127.0.0.1:1"}), mock.patch.object(review, "pull") as pull:
+            pull.side_effect = lambda server, args: self.assertEqual(server.signed(), "token reviewer") or 0
+            self.assertEqual(review.main(["pull", "1", "--repo", "a/b"]), 0)
+
+
 class Findings(unittest.TestCase):
     def test_the_numbers_stand_beside_the_lines(self):
         text = review.numbered(DIFF)
