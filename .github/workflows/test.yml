@@ -1,0 +1,70 @@
+name: test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:  # GitHub has no Python 3.9 for its newest Ubuntu any more (2026-12-29)
+          - { os: windows-latest, python: "3.9" }
+          - { os: windows-latest, python: "3.14" }
+          - { os: ubuntu-latest, python: "3.14" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -B -m unittest discover -s tests -v
+
+  # PowerShell 5.1 is what every Windows has, and the shell in which quotes and umlauts get lost.
+  powershell-5:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v6
+      - run: |
+          python -B skills/forgejo/scripts/forge.py --help
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $env:FORGEJO_URL = 'https://codeberg.org'
+          python -B skills/forgejo/scripts/forge.py read whoami --repo forgejo/forgejo
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python -B skills/forgejo/scripts/forge.py read show POST REPO/pulls --repo forgejo/forgejo
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python -B skills/forgejo/scripts/forge.py read nonsense
+          if ($LASTEXITCODE -ne 4) { exit 1 }
+          exit 0
+
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      FORGEJO_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v6
+      - name: Start a throwaway Forgejo
+        run: |
+          docker run -d --name forgejo -p 127.0.0.1:3000:3000 \
+            -e FORGEJO__security__INSTALL_LOCK=true -e FORGEJO__database__DB_TYPE=sqlite3 \
+            -e FORGEJO__server__ROOT_URL=http://localhost:3000/ -e FORGEJO__server__OFFLINE_MODE=true \
+            codeberg.org/forgejo/forgejo:17
+          for i in $(seq 60); do curl -fsS "$FORGEJO_URL/api/v1/version" && break; sleep 1; done
+          for name in ann bob; do
+            docker exec -u git forgejo forgejo admin user create --username "$name" --random-password --email "$name@example.test" --must-change-password=false > /dev/null
+            token=$(docker exec -u git forgejo forgejo admin user generate-access-token --username "$name" --token-name try --scopes all --raw)
+            echo "::add-mask::$token"
+            [ "$name" = ann ] && echo "FORGEJO_TOKEN=$token" >> "$GITHUB_ENV" || echo "FORGEJO_TOKEN_2=$token" >> "$GITHUB_ENV"
+          done
+      - run: python3 -B tests/live.py

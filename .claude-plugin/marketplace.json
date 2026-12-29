@@ -1,0 +1,7 @@
+{
+  "name": "forgejo",
+  "owner": { "name": "ANcpLua" },
+  "plugins": [
+    { "name": "forgejo", "source": "./", "description": "Forgejo 17 for coding agents, with runners and workflows for .NET on Windows." }
+  ]
+}
