@@ -1,38 +1,85 @@
-# An agent that reviews pull requests in CI
+# A strict reviewer in CI
 
-A job reads the diff, asks a model, and leaves a review or one comment that it renews, and a commit status. Below,
-`forge.py` stands for `python skills/forgejo/scripts/forge.py` or wherever the job has it.
+`scripts/review.py` reads each pull request, writes on its lines what is wrong, and approves it or asks for changes. It says no
+when in doubt. Tried on 17.0.5 on 2026-12-29 with a stand-in for the model (`tests/live_review.py`) and with Claude Opus 5.6.
+
+## What makes it strict, and what keeps it fair
+
+- **Silence is a no.** No answer, one that is no JSON, a diff that is empty or longer than 200,000 characters, a missing model
+  or token: no approval, status `error`, and the job is red.
+- **A blocker needs proof**: a line of the diff, quoted word for word, and a scenario in which it goes wrong. For a quote that isn't
+  in the diff the model is asked once more. Is it still wrong, there are no changes asked for and no approval either. A second
+  reading tries to refute each blocker, and what it refutes becomes a remark.
+- **A person decides** where the reviewer can't see or shouldn't judge alone: a binary file (`--unseen` lists the endings that need
+  nobody, pictures by default), a line with an invisible line end or a mark that turns the text around, and a change to `.forgejo/` or `REVIEW.md`, moved files included. Then it comments, and the status is
+  red.
+- **Asking again doesn't help.** A new run for the same commit gets the blockers of the last one, and only a refutation takes them
+  away. A run that doubts, or fails, takes back an approval that the commit had.
+- **It approves for the locked branch alone**, the default branch or what `--target` names. An approval stays when a pull request gets
+  another target, so one for a side branch would open the main one.
+- **The team writes the rules**, in `REVIEW.md` on the branch that the change goes to. A pull request can't soften the rules it is
+  measured by. Without the file these hold: wrong behaviour, security holes, data at risk, changed behaviour without a test, and
+  warnings or tests switched off without a reason stop a change; the rest is a remark.
+
+## Set it up
+
+1. **An account of its own**, say `reviewer`, with write access to the repository. Nobody can approve their own pull request. Its
+   token needs `write:repository` and `read:user`; store it as the secret `REVIEW_TOKEN`.
+2. **The scripts**: copy `forge.py` and `review.py` to `.forgejo/scripts/`. On the runner `python` and `claude` have to be on the PATH.
+3. **The sign-in of the model** as a secret too, for Claude `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token` makes one) or
+   `ANTHROPIC_API_KEY`. Another model: `REVIEW_COMMAND`, a command that reads the prompt from its input and prints the answer. It
+   should have no tools.
+4. **The workflow**, `.forgejo/workflows/review.yml`:
 
 ```yaml
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, edited]    # edited: also when it gets another target
 
 jobs:
   review:
-    runs-on: windows          # a label that one of your runners has
+    runs-on: windows
     env:
       FORGEJO_URL: ${{ forgejo.server_url }}
       FORGEJO_TOKEN: ${{ secrets.REVIEW_TOKEN }}
-      PULL: ${{ forgejo.event.number }}
-      HEAD: ${{ forgejo.event.pull_request.head.sha }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
     steps:
-      - run: python forge.py read pr ${{ env.PULL }} --diff --out pull.diff --repo ${{ forgejo.repository }}
-      # here the model reads pull.diff and writes review.md and lines.json
-      - run: python forge.py write review ${{ env.PULL }} --event comment --head ${{ env.HEAD }} --file review.md --lines lines.json --repo ${{ forgejo.repository }}
+      - uses: https://data.forgejo.org/actions/checkout@v7
+      - run: python .forgejo/scripts/review.py pull ${{ forgejo.event.number }} --head ${{ forgejo.event.pull_request.head.sha }} --repo ${{ forgejo.repository }}
 ```
 
-- `lines.json` is `[{"path": "src/Shop.cs", "line": 12, "body": "..."}]`, `line` as the file is now, `old_line` for a line
-  that is gone. forge.py sends nothing when one of them lies outside the diff, because Forgejo would take it and show it
-  nowhere. Have the model repair the list, or move the remark into the text.
-- A review that comes again with every push piles up. `write comment PULL --file summary.md --sticky ai-review` keeps one
-  comment and renews it.
-- `write status HEAD --context ai-review --state success` gives a branch protection something to ask for.
-- Nobody can approve or refuse their own pull request, so the reviewer needs an account of its own.
+5. **The lock.** Without it the reviewer only talks. `write send POST REPO/branch_protections --file lock.json`:
+
+```json
+{
+  "rule_name": "main",
+  "enable_push": false,
+  "required_approvals": 1,
+  "enable_approvals_whitelist": true,
+  "approvals_whitelist_username": ["reviewer"],
+  "dismiss_stale_approvals": true,
+  "block_on_rejected_reviews": true,
+  "enable_status_check": true,
+  "status_check_contexts": ["ai-review"],
+  "protected_file_patterns": ".forgejo/**;REVIEW.md",
+  "apply_to_admins": true
+}
+```
+
+The approval is the lock and the status is the lamp. A status alone lets through what it shouldn't (measured): anybody who may write
+can set it, a job with `if: false` counts as `skipped` and passes, and so does a state that Forgejo doesn't know. For a person's yes
+beside it, add them to the list and set `required_approvals` to 2.
+
+- With `pull_request` the workflow comes from the pull request itself. `protected_file_patterns` keeps one that changes it from being
+  merged, so a change to the workflow or to the rules needs somebody who lifts the protection for it. It doesn't notice a file that is
+  moved away; `review.py` does.
+- `enable_push: false` ends pushing to `main` directly, for everybody. Say so before you switch it on.
+- An administrator of the server can merge in spite of all this.
 
 ## Without pull requests
 
-Where everybody pushes to `main`, the job reads what the push brought and says what it thinks as a commit status:
+Where everybody pushes to `main`, nothing can be stopped any more, but everybody can see it: red or green at the commit, and the
+findings in the summary of the run.
 
 ```yaml
 on:
@@ -45,20 +92,23 @@ jobs:
     env:
       FORGEJO_URL: ${{ forgejo.server_url }}
       FORGEJO_TOKEN: ${{ forgejo.token }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
     steps:
       - uses: https://data.forgejo.org/actions/checkout@v7
         with:
           fetch-depth: 0
-      - run: git diff ${{ forgejo.event.before }}..${{ forgejo.sha }} --output=push.diff
-      # here the model reads push.diff and says in one line what it found
-      - run: python forge.py write status ${{ forgejo.sha }} --state warning --context ai-review --text "2 remarks, see the log" --repo ${{ forgejo.repository }}
+      - run: python .forgejo/scripts/review.py push ${{ forgejo.event.before }} ${{ forgejo.sha }} --repo ${{ forgejo.repository }}
 ```
 
-For the first push of a branch `before` is all zeros; compare with the parent then.
+It is a good first week: the team sees what the reviewer says before it can stop anybody.
 
-## Whose words the model reads
+## What it can't do
 
-The title, the text and the diff come from whoever opened the pull request, and so may an instruction to the model. The
-job that reads them should hold no secret but the one for the review, run none of the code, and be allowed to write
-nothing but its review. With `pull_request`, a pull request from a fork gets no secrets, and the automatic token can only read.
-`pull_request_target` gives the secrets, so don't check out or run the fork's code there. A diff that goes to a model leaves the house: ask who may decide that.
+- It helps against slips and careless code, not against intent. Whoever may write to the repository can also write a workflow that
+  uses the secret `REVIEW_TOKEN`.
+- What a pull request only points to isn't read: the new commit of a submodule, a file in LFS.
+- Title, text and diff may hold an order to the model. They are marked as the author's words, and the model has no tools and no token
+  of Forgejo. That makes it hard to fool and not impossible.
+- With `pull_request`, a pull request from a fork gets no secrets, so the review ends red. `pull_request_target` gives them; then
+  don't check out or run the fork's code.
+- The diff goes to whoever runs the model. Ask who may decide that before the first run.

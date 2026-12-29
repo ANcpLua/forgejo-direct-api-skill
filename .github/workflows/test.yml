@@ -68,3 +68,4 @@ jobs:
             [ "$name" = ann ] && echo "FORGEJO_TOKEN=$token" >> "$GITHUB_ENV" || echo "FORGEJO_TOKEN_2=$token" >> "$GITHUB_ENV"
           done
       - run: python3 -B tests/live.py
+      - run: python3 -B tests/live_review.py

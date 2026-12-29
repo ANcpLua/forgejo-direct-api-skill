@@ -1,6 +1,6 @@
 ---
 name: forgejo
-description: Use when working with a repository on a Forgejo server (self-hosted, Codeberg; checked against 17.0) - opening, reviewing, commenting on or merging a pull request, waiting for CI after a push, finding out why a run or job failed, reading a job log, rerunning or cancelling a run, starting a workflow, setting a commit status, issues, releases, packages, webhooks, secrets, or any call of its REST API. Also when a git remote points to a host that is not GitHub and gh does not work there, when tea or fj lacks something, or when an API answer looks fine and nothing happened. Brings forge.py, one Python file without dependencies that runs on Windows, macOS and Linux and signs in with git's own credential. For setting up a runner or writing a workflow for one, .NET on Windows above all, use forgejo-runner.
+description: Use when working with a repository on a Forgejo server (self-hosted, Codeberg; checked against 17.0) - opening, reviewing, commenting on or merging a pull request, waiting for CI after a push, finding out why a run or job failed, reading a job log, rerunning or cancelling a run, starting a workflow, setting a commit status, issues, releases, packages, webhooks, secrets, or any call of its REST API. Also when a git remote points to a host that is not GitHub and gh does not work there, when tea or fj lacks something, for a strict AI reviewer in CI with branch protection, or when an API answer looks fine and nothing happened. Brings forge.py, one Python file without dependencies that runs on Windows, macOS and Linux and signs in with git's own credential. For setting up a runner or writing a workflow for one, .NET on Windows above all, use forgejo-runner.
 ---
 
 # Forgejo
@@ -79,6 +79,6 @@ steps of a job and rerun with 17. forge.py says so and names the page.
 
 More of that kind, with the routes for each task: `references/api.md`. A server that hides its own description:
 `references/endpoints.md` lists the 512 routes of 17.0.5. The wiki:
-`references/wiki.md`. NuGet packages, releases, moving a repository here and mirrors: `references/repositories.md`. A reviewer that runs in CI:
-`references/ai-review.md`. For whoever runs
+`references/wiki.md`. NuGet packages, releases, moving a repository here and mirrors: `references/repositories.md`. A strict
+reviewer that runs in CI and can hold a merge: `scripts/review.py`, set up as in `references/ai-review.md`. For whoever runs
 the server, with updates and logs: `references/server.md`.

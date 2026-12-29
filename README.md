@@ -5,7 +5,7 @@ Forgejo 17.0.5 on 2026-12-29. Everything in it is free, and nothing has to be in
 
 | Skill | What for |
 | --- | --- |
-| [forgejo](skills/forgejo/SKILL.md) | pull requests, reviews, merging, CI results and job logs, issues, and every other route of the REST API, through one file, `forge.py` |
+| [forgejo](skills/forgejo/SKILL.md) | pull requests, reviews, merging, CI results and job logs, issues, and every other route of the REST API, through one file, `forge.py`; and a [strict reviewer](skills/forgejo/references/ai-review.md) for CI |
 | [forgejo-runner](skills/forgejo-runner/SKILL.md) | a runner on Windows, and workflows for .NET: Blazor, ASP.NET Core, WPF, tests |
 
 Agents know GitHub by heart, and Forgejo looks the same until it doesn't: a review sent with GitHub's word `APPROVE` is
@@ -55,5 +55,6 @@ Forgejo 16 is the oldest whose API shows the log of a job. With 15 the skill doe
 ```text
 python -m unittest discover -s tests           without a network, on Windows and Linux in CI
 python tests/live.py                           against a throwaway server, see the top of the file
+python tests/live_review.py                    the reviewer, against the same
 python tools/refresh.py https://your.forgejo   the list of routes, after an update of Forgejo
 ```

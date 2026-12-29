@@ -288,7 +288,7 @@ class Pulls(WithServer):
 
     def test_a_form_feed_is_no_new_line(self):
         diff = "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1,2 +1,2 @@\n one\x0ctwo\u2028three\n-x\n+y\n"
-        self.assertEqual(forge.diff_lines(diff)["a"], {"new": {1, 2}, "old": {1, 2}})
+        self.assertEqual({side: list(lines) for side, lines in forge.diff_lines(diff)["a"].items()}, {"new": [1, 2], "old": [1, 2]})
 
     def test_text_from_powershell(self):
         for content in ("Ümläut\r\nzwei".encode("utf-8-sig"), "Ümläut\r\nzwei".encode("utf-16")):

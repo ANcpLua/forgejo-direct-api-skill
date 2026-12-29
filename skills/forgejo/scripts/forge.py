@@ -514,7 +514,7 @@ def show_comments(forge: Forge, index: int) -> None:
 
 
 def diff_lines(diff: str) -> dict:
-    """For each file the line numbers that its hunks show: `new` as the file is now, `old` as it was."""
+    """For each file the lines that its hunks show, by number: `new` as the file is now, `old` as it was."""
     files: dict = {}
     now = None
     old = new = old_left = new_left = 0
@@ -522,10 +522,10 @@ def diff_lines(diff: str) -> dict:
         if old_left > 0 or new_left > 0:
             mark = line[:1]
             if mark in ("+", " ", ""):
-                now["new"].add(new)
+                now["new"][new] = line[1:]
                 new, new_left = new + 1, new_left - 1
             if mark in ("-", " ", ""):
-                now["old"].add(old)
+                now["old"][old] = line[1:]
                 old, old_left = old + 1, old_left - 1
             continue
         head = re.match(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", line)
@@ -533,7 +533,7 @@ def diff_lines(diff: str) -> dict:
             old, new = int(head[1]), int(head[3])
             old_left, new_left = int(head[2] or 1), int(head[4] or 1)
         elif line.startswith("diff --git "):
-            now = {"new": set(), "old": set()}
+            now = {"new": {}, "old": {}}
         elif line.startswith(("--- ", "+++ ")) and now is not None:
             name = unquoted(line[4:].rstrip("\t\r"))
             if name != "/dev/null":
