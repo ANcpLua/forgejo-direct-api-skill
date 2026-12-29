@@ -27,6 +27,12 @@ Claude Code:
 /plugin install forgejo@forgejo
 ```
 
+Antigravity (`agy`):
+
+```text
+agy plugin install https://github.com/ANcpLua/forgejo-direct-api-skill
+```
+
 Any other agent that reads skills: copy or link the folders below `skills/` to where it looks for them, for example
 `.agents/skills/` in the repository you work in. On Windows, a copy needs no rights that a symbolic link would.
 
