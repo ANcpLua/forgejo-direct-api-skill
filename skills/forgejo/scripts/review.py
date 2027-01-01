@@ -225,6 +225,10 @@ def look_again(blockers: list[dict], diff: str, timeout: float) -> None:
         print(f"The second reading failed, so all blockers stand: {tidy(error)}", file=sys.stderr)
 
 
+def spot(finding: dict) -> tuple:
+    return finding["path"], finding["line"], finding["problem"]
+
+
 def read(diff: str, subject: str, rules: str, args, earlier: list[dict] | None = None) -> tuple[str, list[dict], list[dict]]:
     if not diff.strip():
         raise Refused("The diff is empty, so there is nothing to approve.")
@@ -242,11 +246,11 @@ def read(diff: str, subject: str, rules: str, args, earlier: list[dict] | None =
         still = [finding["problem"] for finding in good + loose if finding["severity"] == "blocker"]
         if len(still) < len(unproven) + len(proven):  # dropped or played down, and not refuted
             loose += [finding for finding in unproven if finding["problem"] not in still]
+        stands = [spot(finding) for finding in good if finding["severity"] == "blocker"]
+        kept = [finding for finding in proven if spot(finding) not in stands]  # left out or played down, and not refuted either
+        good = [finding for finding in good if spot(finding) not in map(spot, kept)] + kept
     seen = {(finding["path"], finding["line"]) for finding in good if finding["severity"] == "blocker"}
-    for finding in proven + (earlier or []):  # else one could ask until it says yes
-        if (finding["path"], finding["line"]) not in seen:
-            seen.add((finding["path"], finding["line"]))
-            good.append(finding)
+    good += [finding for finding in earlier or [] if (finding["path"], finding["line"]) not in seen]  # else one could ask until it says yes
     blockers = [finding for finding in good if finding["severity"] == "blocker"]
     if blockers and not args.once:
         look_again(blockers, text, args.timeout)
@@ -349,11 +353,11 @@ def push(server: forge.Forge, args) -> int:
     say(server, after, "pending", "reading")
     try:
         known = args.before.strip("0") and forge.git("cat-file", "-t", args.before) == "commit"
-        before = args.before if known else forge.git("rev-parse", "--verify", "--quiet", f"{after}^") or NOTHING
+        before = args.before if known else f"{after}^" if forge.git("rev-parse", "--verify", "--quiet", f"{after}^") else NOTHING
         diff = forge.git("diff", "--text", "--no-color", "--no-ext-diff", "--no-textconv", f"{before}..{after}")  # --text, because .gitattributes can hide a file
         titles = forge.git("log", "--format=%s%n%b", after if before == NOTHING else f"{before}..{after}")
-        # Never the rules that the push brings along: it would be measured by what it says itself.
-        summary, good, loose = read(diff, f"Commits:\n{titles}", RULES if before == NOTHING else rules_of(server, before), args)
+        # Where the commit before is unknown, each one that is known can have come with this push, and so can its rules.
+        summary, good, loose = read(diff, f"Commits:\n{titles}", rules_of(server, before) if known else RULES, args)
     except Exception as error:
         say(server, after, "error", str(error) if isinstance(error, Refused) else f"review.py broke: {type(error).__name__}")
         raise

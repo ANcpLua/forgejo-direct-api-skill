@@ -80,7 +80,8 @@ beside it, add them to the list and set `required_approvals` to 2.
 ## Without pull requests
 
 Where everybody pushes to `main`, nothing can be stopped any more, but everybody can see it: red or green at the commit, and the
-findings in the summary of the run. A push is measured by the `REVIEW.md` from before it.
+findings in the summary of the run. A push is measured by the `REVIEW.md` from before it, and by the rules above where the commit before
+is unknown, as after a forced push.
 
 ```yaml
 on:

@@ -969,7 +969,7 @@ def parser() -> argparse.ArgumentParser:
     add(looks, "run", "one run and its jobs", "run")
     add(looks, "log", "what went wrong in a run: the lines that speak of trouble, and the end", "run", job={"metavar": "NAME"}, tail={"type": int, "default": 25, "metavar": "N"},
         whole=yes, find={"metavar": "REGEX", "help": "only the lines that fit"}, out={"metavar": "FILE", "help": "the whole log into a file"})
-    waits = add(looks, "wait", "until the runs of a commit are over; 0 green, 1 red with the log, 2 time up, 3 no run came", sha={"help": "else HEAD"},
+    waits = add(looks, "wait", "until the runs of a commit are over; 0 green, 1 red with the log, 2 time up, 3 no run came or all were skipped", sha={"help": "else HEAD"},
                 timeout={"type": float, "default": 1800, "metavar": "S"}, appear={"type": float, "default": 60, "metavar": "S"}, every={"type": float, "default": 5, "metavar": "S"})
     waits.add_argument("run", nargs="?")
     add(looks, "wiki", "the pages of the wiki, or the text of one").add_argument("title", nargs="?")

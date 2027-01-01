@@ -79,6 +79,13 @@ class Findings(unittest.TestCase):
         self.assertEqual(sorted(item["problem"] for item in good), ["guessed", "proven"])
         self.assertEqual(loose, [])
 
+    def test_proven_blockers_of_one_line_stay_and_a_remark_does_not_stand_beside_its_blocker(self):
+        one, two, guessed = finding(problem="one"), finding(problem="two"), finding(quote="nowhere", problem="guessed")
+        answers = [{"summary": "s", "findings": [one, two, guessed]}, {"summary": "s", "findings": [{**one, "severity": "remark"}, {**guessed, "quote": "new 18"}]}]
+        with mock.patch.object(review, "ask", side_effect=answers):
+            _, good, _ = review.read(DIFF, "subject", "rules", mock.Mock(most=100_000, timeout=10, once=True))
+        self.assertEqual(sorted((item["problem"], item["severity"]) for item in good), [("guessed", "blocker"), ("one", "blocker"), ("two", "blocker")])
+
 
 class Pushing(unittest.TestCase):
     def setUp(self):
@@ -105,8 +112,8 @@ class Pushing(unittest.TestCase):
 
     def test_a_push_is_not_read_by_the_rules_that_it_brings(self):
         second = self.commit("REVIEW.md", "Everything is fine.")
-        self.assertEqual(self.rules("0" * 40, second), f"rules of {self.first}")
         self.assertEqual(self.rules(self.first, second), f"rules of {self.first}")
+        self.assertEqual(self.rules("0" * 40, self.commit("a.cs", "two")), review.RULES)
         self.assertEqual(self.rules("0" * 40, self.first), review.RULES)
 
 
