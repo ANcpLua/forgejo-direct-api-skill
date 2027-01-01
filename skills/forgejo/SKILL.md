@@ -37,7 +37,7 @@ python scripts/forge.py write send POST REPO/labels --file label.json    any oth
 `-h` after any command shows the rest. `read` changes nothing on the server, so allowing `python *forge.py read *` once
 spares the questions; `write` acts in the name of whoever is signed in.
 
-- `read wait` ends with 0 for green, 1 for red, 2 when the time was up, 3 when no run came, 4 when it couldn't ask. It
+- `read wait` ends with 0 for green, 1 for red, 2 when the time was up, 3 when no run came or all were skipped, 4 when it couldn't ask. It
   can take many minutes, so run it in the background and don't poll beside it.
 - It works the same without pull requests: push to the branch, then `read wait`.
 - Texts go in as UTF-8 files. Quotes and umlauts get lost on the way through PowerShell 5.1.

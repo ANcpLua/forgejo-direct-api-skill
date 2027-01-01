@@ -12,8 +12,8 @@ RUN is the number that the web page shows. The API wants another one, the id, an
 address of the page work too. In PATH, REPO stands for repos/OWNER/NAME. Leave out the slash in front: Git Bash on
 Windows would turn /repos into a folder of its own.
 
-It ends with 0 when it went well, with 1 when CI is red, 2 when the time was up, 3 when no run came, and with 4 when it
-could not do what was asked; then the last line says why.
+It ends with 0 when it went well, with 1 when CI is red, 2 when the time was up, 3 when no run came or all were skipped, and
+with 4 when it could not do what was asked; then the last line says why.
 """
 from __future__ import annotations
 
@@ -366,7 +366,7 @@ def gist(lines: list[str], tail: int, find: str | None = None) -> list[str]:
         hits = [i for i, line in enumerate(lines) if wanted.search(line)]
         start = len(lines)
     else:
-        hits = [i for i, line in enumerate(lines[:start]) if TROUBLE.search(line) and not HARMLESS.search(line) and not line.startswith("⭐")]
+        hits = [i for i, line in enumerate(lines[:start]) if TROUBLE.search(HARMLESS.sub("", line)) and not line.startswith("⭐")]
     out = [f"{i + 1}: {tidy(lines[i], 300)}" for i in hits[:40]]
     if len(hits) > 40:
         out.append(f"... {len(hits) - 40} more such lines")
@@ -436,6 +436,9 @@ def wait(forge: Forge, args) -> int:
     red, shown = [run for run in newest if run["status"] not in FINE], {}
     for run in newest:
         print(run_line(run))
+    if all(run["status"] == "skipped" for run in newest):
+        print("All were skipped, so nothing has looked at this commit.")
+        return NO_RUN
     if red and all(run["status"] == "cancelled" for run in red):
         print("cancelled, not failed. A newer push to the same branch does that to runs that aren't over: is this still its head?")
     for run in red:
@@ -479,7 +482,9 @@ def checks_of(forge: Forge, sha: str) -> tuple[str, list]:
         return "none", []
     if values & {"failure", "error"}:
         return "red", states
-    return ("green" if values <= {"success", "warning", "skipped"} else "pending"), states
+    if not values <= {"success", "warning", "skipped"}:
+        return "pending", states
+    return ("green" if "success" in values else "without a success"), states
 
 
 def show_pull(forge: Forge, index: int, args) -> None:
@@ -688,10 +693,11 @@ def retitle(forge: Forge, index: int, draft: bool) -> str:
 def merge(forge: Forge, args) -> str:
     pull = forge.get(f"REPO/pulls/{args.index}")
     head = pull["head"]["sha"]
-    if pull.get("merged"):
-        return f"{args.index} was merged before, as {pull.get('merge_commit_sha')}."
+    before = f"{args.index} was merged before, as {pull.get('merge_commit_sha')}." if pull.get("merged") else ""
     if len(args.head) < 7 or not head.startswith(args.head):
-        raise Refused(f"Not merged. The head is {head} now, and you looked at {args.head}. Read the new commits first.")
+        raise Refused(f"{before or 'Not merged.'} The head is {head} now, and you looked at {args.head}. Read the new commits first.")
+    if before:
+        return before
     verdict, states = checks_of(forge, head)
     if verdict != "green" and not args.unchecked:
         bad = ", ".join(f"{tidy(s['context'])} {s['status']}" for s in states if s["status"] != "success")
@@ -707,7 +713,8 @@ def merge(forge: Forge, args) -> str:
             if "try again later" in str(error) and attempt < 14:  # for some seconds after a push the server looks for conflicts
                 time.sleep(2)
                 continue
-            if forge.get(f"REPO/pulls/{args.index}").get("merged"):
+            now = forge.get(f"REPO/pulls/{args.index}")
+            if now.get("merged") and now["head"]["sha"] == head:
                 return f"{args.index} is merged, and then: {error}"  # the branch could not be deleted
             raise
     pull = forge.get(f"REPO/pulls/{args.index}")
@@ -905,7 +912,8 @@ def write(forge: Forge, args) -> int:
     elif do == "dispatch":
         ref = args.ref or forge.get("REPO")["default_branch"]
         made = send(forge, "POST", f"REPO/actions/workflows/{urllib.parse.quote(args.workflow)}/dispatches", {"ref": ref, "inputs": pairs(args.input), "return_run_info": True})
-        print(f"run {made['run_number']} (id {made['id']}): {', '.join(made.get('jobs') or [])}")
+        print(f"run {made['run_number']} (id {made['id']}): {', '.join(made.get('jobs') or [])}" if made
+              else f"started {args.workflow} on {ref}. This server doesn't say as which run: `read runs` lists it.")
     elif do in ("rerun", "cancel"):
         run = find_run(forge, args.run)
         if do == "cancel" and run["status"] in FINAL:

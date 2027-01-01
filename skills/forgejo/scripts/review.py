@@ -234,16 +234,19 @@ def read(diff: str, subject: str, rules: str, args, earlier: list[dict] | None =
     prompt = ASK.format(rules=rules, mark=mark, subject=subject, diff=text)
     answer = ask(prompt, args.timeout)
     good, loose = sorted_out(answer, diff)
+    proven = [finding for finding in good if finding["severity"] == "blocker"]
     unproven = [finding for finding in loose if finding["severity"] == "blocker"]
     if unproven:
-        named = len(unproven) + sum(finding["severity"] == "blocker" for finding in good)
         answer = ask(prompt + AGAIN.format(answer=json.dumps(answer, ensure_ascii=False), loose=json.dumps(unproven, ensure_ascii=False, indent=1)), args.timeout)
         good, loose = sorted_out(answer, diff)
         still = [finding["problem"] for finding in good + loose if finding["severity"] == "blocker"]
-        if len(still) < named:  # dropped or played down, and not refuted
+        if len(still) < len(unproven) + len(proven):  # dropped or played down, and not refuted
             loose += [finding for finding in unproven if finding["problem"] not in still]
     seen = {(finding["path"], finding["line"]) for finding in good if finding["severity"] == "blocker"}
-    good += [finding for finding in earlier or [] if (finding["path"], finding["line"]) not in seen]  # else one could ask until it says yes
+    for finding in proven + (earlier or []):  # else one could ask until it says yes
+        if (finding["path"], finding["line"]) not in seen:
+            seen.add((finding["path"], finding["line"]))
+            good.append(finding)
     blockers = [finding for finding in good if finding["severity"] == "blocker"]
     if blockers and not args.once:
         look_again(blockers, text, args.timeout)
@@ -346,14 +349,16 @@ def push(server: forge.Forge, args) -> int:
     say(server, after, "pending", "reading")
     try:
         known = args.before.strip("0") and forge.git("cat-file", "-t", args.before) == "commit"
-        before = args.before if known else f"{after}^" if forge.git("rev-parse", "--verify", "--quiet", f"{after}^") else NOTHING
+        before = args.before if known else forge.git("rev-parse", "--verify", "--quiet", f"{after}^") or NOTHING
         diff = forge.git("diff", "--text", "--no-color", "--no-ext-diff", "--no-textconv", f"{before}..{after}")  # --text, because .gitattributes can hide a file
         titles = forge.git("log", "--format=%s%n%b", after if before == NOTHING else f"{before}..{after}")
-        summary, good, loose = read(diff, f"Commits:\n{titles}", rules_of(server, before if known else after), args)
+        names = forge.git("diff", "--no-renames", "--name-only", "-z", f"{before}..{after}").split("\0")
+        # Never the rules that the push brings along: it would be measured by what it says itself.
+        summary, good, loose = read(diff, f"Commits:\n{titles}", RULES if before == NOTHING else rules_of(server, before), args)
     except Exception as error:
         say(server, after, "error", str(error) if isinstance(error, Refused) else f"review.py broke: {type(error).__name__}")
         raise
-    why = left_open(loose, unseen(diff, args.unseen), [])
+    why = left_open(loose, unseen(diff, args.unseen), sorted(name for name in names if OWN.match(name)))
     red = bool(why) or any(finding["severity"] == "blocker" for finding in good)
     say(server, after, "failure" if red else "success", told(good, why))
     text = f"{report(summary, good, loose, True)}\n\n{told(good, why)}"

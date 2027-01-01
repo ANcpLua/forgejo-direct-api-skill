@@ -53,6 +53,7 @@ API = {
         "/repos/{owner}/{repo}/pulls/{index}/merge": {"post": {}},
         "/repos/{owner}/{repo}/pulls/{index}/reviews": {"post": {}},
         "/repos/{owner}/{repo}/actions/runs/{run_id}/cancel": {"post": {}},
+        "/repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches": {"post": {}},
         "/repos/{owner}/{repo}/contents/{filepath}": {"post": {}},
     },
     "definitions": {"Open": {"properties": {"title": {"type": "string"}, "head": {"type": "string"}, "base": {"type": "string"}, "body": {"type": "string"}}}},
@@ -175,6 +176,12 @@ class Runs(WithServer):
         self.assertEqual(self.call("write", "cancel", "5")[0], forge.REFUSED)
         self.assertEqual(self.sent(), [])
 
+    def test_a_zero_beside_a_real_error_does_not_hide_the_line(self):
+        real = ["[ERROR] Tests run: 5, Failures: 0, Errors: 1, Skipped: 0", "FATAL: connection reset (no errors logged by proxy)"]
+        quiet = ["Passed! - Failed: 0, Passed: 12, Skipped: 0, Total: 12", "0 Error(s)"]
+        shown = "\n".join(forge.gist([*real, *quiet, "1", "2"], 2))
+        self.assertEqual([line in shown for line in real + quiet], [True, True, False, False])
+
 
 class Wait(WithServer):
     def states(self, *rounds):
@@ -226,6 +233,14 @@ class Wait(WithServer):
         self.assertEqual(self.call("read", "wait", "--sha", SHA[:8])[0], forge.REFUSED)
 
 
+    def test_runs_that_were_all_skipped_prove_nothing(self):
+        self.states([run(1, "skipped")])
+        code, out, _ = self.call("read", "wait", "--sha", SHA)
+        self.assertEqual(code, forge.NO_RUN, out)
+        self.states([run(1, "skipped"), run(2, "success", "docs.yml")])
+        self.assertEqual(self.call("read", "wait", "--sha", SHA)[0], forge.GREEN)
+
+
 class Pulls(WithServer):
     def checks(self, *values):
         self.server.answers[f"GET /commits/{SHA}/status"] = lambda query, _: {"statuses": [{"status": value, "context": f"c{i}"} for i, value in enumerate(values)] if query["page"] == "1" else []}
@@ -243,6 +258,32 @@ class Pulls(WithServer):
         self.server.answers |= {"GET /pulls/1": lambda *_: answers.pop(0), "POST /pulls/1/merge": (200, "")}
         self.assertEqual(self.call("write", "merge", "1", "--head", SHA[:10])[0], forge.GREEN)
         self.assertEqual(self.sent()[0][3]["head_commit_id"], SHA)
+
+    def test_checks_without_a_success_are_not_green(self):
+        self.server.answers |= {"GET /pulls/1": pull(), "POST /pulls/1/merge": (200, "")}
+        self.checks("warning", "skipped")
+        code, _, err = self.call("write", "merge", "1", "--head", SHA)
+        self.assertEqual((code, self.sent()), (forge.REFUSED, []))
+        self.assertIn("without a success", err)
+
+    def test_a_merge_of_another_head_is_not_taken_for_ones_own(self):
+        other = {"label": "main", "sha": "a" * 40}
+        self.server.answers["GET /pulls/1"] = pull(merged=True, head=other)
+        code, _, err = self.call("write", "merge", "1", "--head", SHA)
+        self.assertEqual(code, forge.REFUSED)
+        self.assertIn(other["sha"], err)
+        self.checks("success")
+        pulls = [pull(), pull(merged=True, head=other)]
+        self.server.answers |= {"GET /pulls/1": lambda *_: pulls.pop(0), "POST /pulls/1/merge": (409, {"message": "head out of date"})}
+        code, _, err = self.call("write", "merge", "1", "--head", SHA)
+        self.assertEqual(code, forge.REFUSED)
+        self.assertIn("head out of date", err)
+
+    def test_a_server_that_names_no_run_has_started_the_workflow_all_the_same(self):
+        self.server.answers |= {"GET ": {"default_branch": "main"}, "POST /actions/workflows/ci.yml/dispatches": (204, "")}
+        code, out, err = self.call("write", "dispatch", "ci.yml")
+        self.assertEqual(code, forge.GREEN, err)
+        self.assertIn("ci.yml", out)
 
     def test_a_merge_waits_while_the_server_looks_for_conflicts(self):
         self.checks("success")

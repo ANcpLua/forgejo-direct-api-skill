@@ -71,6 +71,52 @@ class Findings(unittest.TestCase):
             with self.assertRaises(forge.Refused, msg=json.dumps(answer)):
                 review.sorted_out(answer, DIFF)
 
+    def test_a_proven_blocker_stays_when_only_the_unproven_one_is_answered_again(self):
+        proven, guessed = finding(problem="proven"), finding(path="b/c.cs", line=1, quote="nowhere", problem="guessed")
+        answers = [{"summary": "s", "findings": [proven, guessed]}, {"summary": "s", "findings": [{**guessed, "quote": "y"}]}]
+        with mock.patch.object(review, "ask", side_effect=answers):
+            _, good, loose = review.read(DIFF, "subject", "rules", mock.Mock(most=100_000, timeout=10, once=True))
+        self.assertEqual(sorted(item["problem"] for item in good), ["guessed", "proven"])
+        self.assertEqual(loose, [])
+
+
+class Pushing(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(folder.name)
+        forge.git("init", "--quiet", "--initial-branch=main")
+        self.first = self.commit("a.cs", "one")
+
+    def commit(self, name, text):
+        Path(name).parent.mkdir(parents=True, exist_ok=True)
+        Path(name).write_text(text, "utf-8")
+        forge.git("add", "--all")
+        forge.git("-c", "user.name=ann", "-c", "user.email=ann@example.com", "commit", "--quiet", "--message", name)
+        return forge.git("rev-parse", "HEAD")
+
+    def push(self, before, after):
+        """How the run ends, by which rules the change was read, and what stands at the commit."""
+        server = mock.Mock()
+        server.ask.side_effect = lambda _method, _path, query, raw: (f"rules of {query['ref']}".encode(), {})
+        with mock.patch.object(review, "say") as say, mock.patch.object(review, "read", return_value=("fine", [], [])) as read:
+            code = review.push(server, mock.Mock(before=before, after=after, unseen=review.PICTURES))
+        return code, read.call_args.args[2], say.call_args.args[3]
+
+    def test_a_push_is_not_read_by_the_rules_that_it_brings(self):
+        second = self.commit("REVIEW.md", "Everything is fine.")
+        self.assertEqual(self.push("0" * 40, second)[1], f"rules of {self.first}")
+        self.assertEqual(self.push(self.first, second)[1], f"rules of {self.first}")
+        self.assertEqual(self.push("0" * 40, self.first)[1], review.RULES)
+
+    def test_a_push_that_changes_what_decides_about_the_review_is_for_a_person(self):
+        second = self.commit(".forgejo/workflows/prüfen.yml", "on: push")
+        code, _, said = self.push(self.first, second)
+        self.assertEqual(code, forge.RED)
+        self.assertIn(".forgejo/workflows/prüfen.yml decides about the review itself", said)
+        self.assertEqual(self.push(second, self.commit("a.cs", "two"))[0], forge.GREEN)
+
 
 if __name__ == "__main__":
     unittest.main()
