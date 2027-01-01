@@ -7,7 +7,7 @@
 It says no when in doubt: without an answer, with one that makes no sense, with a diff that is empty or too long, there is no
 approval, and the status is red. A finding asks for changes only when it quotes a line of the diff word for word and says what goes wrong, and when a
 second reading doesn't refute it. One that is named and not proven asks for nothing, and there is no approval either. What
-a reader can't see, a binary file, or shouldn't judge alone, the workflows and the rules themselves, is left to a person.
+a reader can't see, a binary file, or shouldn't judge alone, in a pull request the workflows and the rules themselves, is left to a person.
 
 The model is a command that takes the prompt on its standard input and answers on its standard output: `claude -p` without
 any tools, or what REVIEW_COMMAND holds. It gets no token of Forgejo. The rules of the team are REVIEW.md on the branch
