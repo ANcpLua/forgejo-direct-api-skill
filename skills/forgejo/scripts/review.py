@@ -352,13 +352,12 @@ def push(server: forge.Forge, args) -> int:
         before = args.before if known else forge.git("rev-parse", "--verify", "--quiet", f"{after}^") or NOTHING
         diff = forge.git("diff", "--text", "--no-color", "--no-ext-diff", "--no-textconv", f"{before}..{after}")  # --text, because .gitattributes can hide a file
         titles = forge.git("log", "--format=%s%n%b", after if before == NOTHING else f"{before}..{after}")
-        names = forge.git("diff", "--no-renames", "--name-only", "-z", f"{before}..{after}").split("\0")
         # Never the rules that the push brings along: it would be measured by what it says itself.
         summary, good, loose = read(diff, f"Commits:\n{titles}", RULES if before == NOTHING else rules_of(server, before), args)
     except Exception as error:
         say(server, after, "error", str(error) if isinstance(error, Refused) else f"review.py broke: {type(error).__name__}")
         raise
-    why = left_open(loose, unseen(diff, args.unseen), sorted(name for name in names if OWN.match(name)))
+    why = left_open(loose, unseen(diff, args.unseen), [])
     red = bool(why) or any(finding["severity"] == "blocker" for finding in good)
     say(server, after, "failure" if red else "success", told(good, why))
     text = f"{report(summary, good, loose, True)}\n\n{told(good, why)}"

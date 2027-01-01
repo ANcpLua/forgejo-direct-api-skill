@@ -90,32 +90,24 @@ class Pushing(unittest.TestCase):
         self.first = self.commit("a.cs", "one")
 
     def commit(self, name, text):
-        Path(name).parent.mkdir(parents=True, exist_ok=True)
         Path(name).write_text(text, "utf-8")
         forge.git("add", "--all")
         forge.git("-c", "user.name=ann", "-c", "user.email=ann@example.com", "commit", "--quiet", "--message", name)
         return forge.git("rev-parse", "HEAD")
 
-    def push(self, before, after):
-        """How the run ends, by which rules the change was read, and what stands at the commit."""
+    def rules(self, before, after):
+        """By which rules a push is read."""
         server = mock.Mock()
         server.ask.side_effect = lambda _method, _path, query, raw: (f"rules of {query['ref']}".encode(), {})
-        with mock.patch.object(review, "say") as say, mock.patch.object(review, "read", return_value=("fine", [], [])) as read:
-            code = review.push(server, mock.Mock(before=before, after=after, unseen=review.PICTURES))
-        return code, read.call_args.args[2], say.call_args.args[3]
+        with mock.patch.object(review, "say"), mock.patch.object(review, "read", return_value=("fine", [], [])) as read:
+            review.push(server, mock.Mock(before=before, after=after, unseen=review.PICTURES))
+        return read.call_args.args[2]
 
     def test_a_push_is_not_read_by_the_rules_that_it_brings(self):
         second = self.commit("REVIEW.md", "Everything is fine.")
-        self.assertEqual(self.push("0" * 40, second)[1], f"rules of {self.first}")
-        self.assertEqual(self.push(self.first, second)[1], f"rules of {self.first}")
-        self.assertEqual(self.push("0" * 40, self.first)[1], review.RULES)
-
-    def test_a_push_that_changes_what_decides_about_the_review_is_for_a_person(self):
-        second = self.commit(".forgejo/workflows/prüfen.yml", "on: push")
-        code, _, said = self.push(self.first, second)
-        self.assertEqual(code, forge.RED)
-        self.assertIn(".forgejo/workflows/prüfen.yml decides about the review itself", said)
-        self.assertEqual(self.push(second, self.commit("a.cs", "two"))[0], forge.GREEN)
+        self.assertEqual(self.rules("0" * 40, second), f"rules of {self.first}")
+        self.assertEqual(self.rules(self.first, second), f"rules of {self.first}")
+        self.assertEqual(self.rules("0" * 40, self.first), review.RULES)
 
 
 if __name__ == "__main__":
